@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Face Attendance</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+    <style>
+      main { max-width: 1100px; margin: 0 auto; }
+      video, canvas { width: 100%; max-width: 560px; border-radius: 8px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+      @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+      .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+      table { width: 100%; }
+      .muted { color: #666; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h2>Face Attendance</h2>
+      <div class="row">
+        <section>
+          <video id="video" autoplay playsinline></video>
+          <canvas id="canvas" style="display:none"></canvas>
+          <div class="actions">
+            <button id="btnLogin">Login</button>
+            <button id="btnLogout" class="secondary">Logout</button>
+          </div>
+          <hr />
+          <form id="registerForm">
+            <label>
+              Name
+              <input id="name" placeholder="Enter full name" />
+            </label>
+            <button type="submit">Register</button>
+          </form>
+        </section>
+        <section>
+          <h4>Attendance Records</h4>
+          <p class="muted">Automatically saved to Excel. <a href="/api/records.xlsx">Download Excel</a></p>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Timestamp</th>
+                <th>Direction</th>
+              </tr>
+            </thead>
+            <tbody id="recordsBody"></tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+
+      async function setupCamera() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          video.srcObject = stream;
+          await new Promise(r => video.onloadedmetadata = r);
+        } catch (e) {
+          alert('Enable camera permissions to use this app.');
+        }
+      }
+
+      function captureFrame() {
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (!w || !h) return null;
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.9);
+      }
+
+      async function callApi(path, body) {
+        const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        return res.json();
+      }
+
+      async function refreshRecords() {
+        const res = await fetch('/api/records');
+        const data = await res.json();
+        const tbody = document.getElementById('recordsBody');
+        tbody.innerHTML = '';
+        if (!data.ok) return;
+        for (const r of data.records) {
+          const tr = document.createElement('tr');
+          const t = new Date(r.timestamp);
+          tr.innerHTML = `<td>${r.name || ''}</td><td>${t.toLocaleString()}</td><td>${r.direction || ''}</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+
+      document.getElementById('btnLogin').addEventListener('click', async () => {
+        const image = captureFrame();
+        if (!image) return alert('Camera not ready');
+        const res = await callApi('/api/login', { image });
+        if (res.ok) alert(`Welcome, ${res.name}!`); else alert(`Login failed: ${res.error}`);
+        refreshRecords();
+      });
+
+      document.getElementById('btnLogout').addEventListener('click', async () => {
+        const image = captureFrame();
+        if (!image) return alert('Camera not ready');
+        const res = await callApi('/api/logout', { image });
+        if (res.ok) alert(`Goodbye, ${res.name}!`); else alert(`Logout failed: ${res.error}`);
+        refreshRecords();
+      });
+
+      document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('name').value.trim();
+        const image = captureFrame();
+        if (!image) return alert('Camera not ready');
+        if (!name) return alert('Please enter a name');
+        const res = await callApi('/api/register', { image, name });
+        if (res.ok) { alert('Registered successfully'); document.getElementById('name').value=''; }
+        else alert(`Register failed: ${res.error}`);
+      });
+
+      setupCamera().then(refreshRecords);
+      setInterval(refreshRecords, 5000);
+    </script>
+  </body>
+  </html>
+
+

@@ -8,7 +8,12 @@ from PIL import Image, ImageTk
 import face_recognition
 
 import util
-from test import test
+try:
+    # Avoid conflict with Python's stdlib 'test' package by importing function with alias
+    from test import test as anti_spoof_test
+    ANTI_SPOOF_AVAILABLE = True
+except Exception:
+    ANTI_SPOOF_AVAILABLE = False
 
 
 class App:
@@ -39,7 +44,7 @@ class App:
 
     def add_webcam(self, label):
         if 'cap' not in self.__dict__:
-            self.cap = cv2.VideoCapture(2)
+            self.cap = cv2.VideoCapture(0)
 
         self._label = label
         self.process_webcam()
@@ -57,12 +62,18 @@ class App:
         self._label.after(20, self.process_webcam)
 
     def login(self):
-
-        label = test(
+        if ANTI_SPOOF_AVAILABLE:
+            # Prefer relative or env-configured model path; fallback to local folder if available
+            model_dir = os.path.join('.', 'Silent-Face-Anti-Spoofing', 'resources', 'anti_spoof_models')
+            label = anti_spoof_test(
                 image=self.most_recent_capture_arr,
-                model_dir='/home/phillip/Desktop/todays_tutorial/27_face_recognition_spoofing/code/face-attendance-system/Silent-Face-Anti-Spoofing/resources/anti_spoof_models',
+                model_dir=model_dir,
                 device_id=0
-                )
+            )
+        else:
+            # If liveness module isn't available, allow flow but warn user
+            util.msg_box('Liveness disabled', 'Anti-spoof module not found. Proceeding without liveness check.')
+            label = 1
 
         if label == 1:
 
@@ -80,12 +91,16 @@ class App:
             util.msg_box('Hey, you are a spoofer!', 'You are fake !')
 
     def logout(self):
-
-        label = test(
+        if ANTI_SPOOF_AVAILABLE:
+            model_dir = os.path.join('.', 'Silent-Face-Anti-Spoofing', 'resources', 'anti_spoof_models')
+            label = anti_spoof_test(
                 image=self.most_recent_capture_arr,
-                model_dir='/home/phillip/Desktop/todays_tutorial/27_face_recognition_spoofing/code/face-attendance-system/Silent-Face-Anti-Spoofing/resources/anti_spoof_models',
+                model_dir=model_dir,
                 device_id=0
-                )
+            )
+        else:
+            util.msg_box('Liveness disabled', 'Anti-spoof module not found. Proceeding without liveness check.')
+            label = 1
 
         if label == 1:
 
@@ -138,7 +153,16 @@ class App:
         self.main_window.mainloop()
 
     def accept_register_new_user(self):
-        name = self.entry_text_register_new_user.get(1.0, "end-1c")
+        # Read and sanitize name for filesystem safety (Windows-invalid chars, trim spaces/newlines)
+        name = self.entry_text_register_new_user.get(1.0, "end-1c").strip()
+        # Replace invalid filename characters on Windows: <>:"/\|?*
+        for ch in ['<', '>', ':', '"', '/', '\\', '|', '?', '*']:
+            name = name.replace(ch, '_')
+        # Avoid trailing spaces or dots which are invalid in Windows filenames
+        name = name.rstrip(' .')
+        if not name:
+            util.msg_box('Invalid name', 'Please enter a valid username.')
+            return
 
         embeddings = face_recognition.face_encodings(self.register_new_user_capture)[0]
 

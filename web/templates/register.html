@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Register | Face Attendance</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+    <style>
+      video, canvas { width: 100%; max-width: 560px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <article>
+        <h2>Register</h2>
+        <p>Name: <strong>{{ name }}</strong></p>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none"></canvas>
+        <footer>
+          <button id="btnCapture">Capture & Save</button>
+          <a class="secondary" href="/attendance">Skip to Attendance</a>
+        </footer>
+      </article>
+    </main>
+
+    <script>
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      async function setup() {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        await new Promise(r => video.onloadedmetadata = r);
+      }
+      function capture() {
+        const w = video.videoWidth, h = video.videoHeight;
+        if (!w || !h) return null;
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.9);
+      }
+      document.getElementById('btnCapture').addEventListener('click', async () => {
+        const image = capture();
+        if (!image) return alert('Camera not ready');
+        const res = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image })});
+        const data = await res.json();
+        if (data.ok) {
+          alert('Registered!');
+          window.location.href = '/attendance';
+        } else {
+          alert('Failed: ' + data.error);
+        }
+      });
+      setup();
+    </script>
+  </body>
+  </html>
+
+

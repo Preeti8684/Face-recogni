@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Attendance | Face Attendance</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+    <style>
+      video, canvas { width: 100%; max-width: 560px; border-radius: 8px; }
+      .status { margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <article>
+        <h2>Live Attendance</h2>
+        <p>This page will automatically mark attendance when a known face is detected.</p>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none"></canvas>
+        <p class="status" id="status">Waiting for camera...</p>
+        <p><a href="/api/records.xlsx">Download Excel</a></p>
+      </article>
+    </main>
+
+    <script>
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const statusEl = document.getElementById('status');
+
+      async function setup() {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        await new Promise(r => video.onloadedmetadata = r);
+        statusEl.textContent = 'Camera ready';
+      }
+      function capture() {
+        const w = video.videoWidth, h = video.videoHeight;
+        if (!w || !h) return null;
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.8);
+      }
+      async function tick() {
+        const image = capture();
+        if (!image) return;
+        try {
+          const res = await fetch('/api/auto_attend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image })});
+          const data = await res.json();
+          if (data.ok && data.marked) {
+            statusEl.textContent = `Marked present: ${data.name}`;
+          } else if (data.ok) {
+            statusEl.textContent = `Recognized: ${data.name} (already marked today)`;
+          } else {
+            statusEl.textContent = `Unknown or no face`;
+          }
+        } catch (e) {
+          // ignore transient errors
+        }
+      }
+      setup().then(() => setInterval(tick, 2000));
+    </script>
+  </body>
+  </html>
+
+
